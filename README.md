@@ -70,6 +70,23 @@ Kolay yönetim için **PowerShell** betiğini kullanabilirsiniz:
 ```
 Menüden **8** numaralı seçeneği ("TAM SİSTEMİ BAŞLAT") seçerek Redis, Celery ve Django sunucusunu tek seferde çalıştırabilirsiniz.
 
+### 📂 Proje Yapısı ve Önemli Notlar
+
+> [!NOTE]
+> **Windows Kullanıcıları İçin Önemli Not (bin/ klasörü):**
+> Proje geliştirme ortamında kullanılan `bin/` klasörü (içinde Redis sunucusu bulunur) ve `celerybeat-schedule` gibi dosyalar gereksiz boyut artışını önlemek ve mecra bağımlılığını azaltmak için **Git deposuna dahil edilmemiştir (.gitignore).**
+>
+> `start.ps1` betiğinin sorunsuz çalışması için:
+> *   Redis'i [Windows için Redis](https://github.com/microsoftarchive/redis/releases) adresinden indirip proje ana dizininde `bin/redis/` klasörüne ayıklayın.
+> *   Veya Redis'i sisteminize kurun ve `settings.py` içindeki Redis ayarlarını buna göre düzenleyin.
+
+*   `ATC/`: Django proje ayarları (settings, urls).
+*   `core/`: Ana uygulama mantığı (modeller, görünümler, websocket consumer'ları).
+*   `templates/`: HTML arayüz dosyaları.
+*   `static/`: CSS, JavaScript ve görsel dosyalar.
+*   `bin/`: **(GİT'TE YOK)** Yerel Redis sunucusu gibi yardımcı araçlar.
+*   `celerybeat-schedule`: **(GİT'TE YOK)** Celery zamanlayıcı veritabanı (otomatik oluşur).
+
 ---
 
 <a name="english"></a>
@@ -138,13 +155,22 @@ Select option **8** ("START FULL SYSTEM") from the menu to run Redis, Celery, an
 
 ---
 
-### 📂 Project Structure
+### 📂 Project Structure & Important Notes
 
-*   `ATC/`: Main Django project configuration.
-*   `core/`: Main application logic (models, views, consumers).
+> [!NOTE]
+> **Important Note for Windows Users (bin/ folder):**
+> The `bin/` folder (containing the Redis server) and files like `celerybeat-schedule` are **excluded from the Git repository (.gitignore)** to prevent unnecessary bloat and enforce environment independence.
+>
+> For the `start.ps1` script to work seamlessly:
+> *   Download [Redis for Windows](https://github.com/microsoftarchive/redis/releases) and extract it to `bin/redis/` in the project root.
+> *   OR install Redis globally on your system and adjust `settings.py` accordingly.
+
+*   `ATC/`: Main Django project configuration (settings, urls).
+*   `core/`: Main application logic (models, views, websocket consumers).
 *   `templates/`: HTML templates.
 *   `static/`: CSS, JavaScript, and image files.
-*   `bin/`: Helper binaries (e.g., Redis for Windows).
+*   `bin/`: **(EXCLUDED)** Helper binaries (e.g., local Redis server).
+*   `celerybeat-schedule`: **(EXCLUDED)** Celery scheduler database (auto-generated).
 
 ### 🤝 Contributing
 
