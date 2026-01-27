@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Istanbul ATC - AI Radar</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        /* Harita Ekranı Kaplasın */
+        #map {
+            height: 100vh;
+            width: 100%;
+            z-index: 0;
+        }
+
+        /* Sidebar Üstte Dursun */
+        #sidebar {
+            z-index: 1000;
+            background: rgba(17, 24, 39, 0.9);
+            /* Yarı saydam siyah */
+            backdrop-filter: blur(10px);
+        }
+
+        /* Popup Özelleştirme */
+        .leaflet-popup-content-wrapper {
+            background: rgba(31, 41, 55, 0.95);
+            color: white;
+            border-radius: 8px;
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(31, 41, 55, 0.95);
+        }
+
+        /* Scrollbar Özelleştirme (Terminal için) */
+        #comms-log::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        #comms-log::-webkit-scrollbar-track {
+            background: #000;
+        }
+
+        #comms-log::-webkit-scrollbar-thumb {
+            background: #10B981;
+            border-radius: 3px;
+        }
+
+        /* Uçak İkonu Taşıyıcısı */
+        .plane-icon-container {
+            transition: all 1s linear;
+            /* Uçak hareket ederken kayarak gitsin */
+        }
+
+        /* Uçağın Kendisi (SVG Rengi ve Gölgesi) */
+        .plane-svg {
+            filter: drop-shadow(0 0 5px cyan);
+            /* Neon efekti */
+            color: #00ffff;
+            /* Cyan rengi */
+            transition: transform 0.5s linear;
+            /* Dönüş hareketi yumuşak olsun */
+        }
+
+        /* Seçili Uçak Farklı Görünsün */
+        .plane-selected .plane-svg {
+            color: #fbbf24;
+            /* Sarı renk */
+            filter: drop-shadow(0 0 8px orange);
+        }
+    </style>
+</head>
+
+<body class="bg-gray-900 text-white overflow-hidden">
+
+    <div class="relative w-full h-full">
+
+        <div id="sidebar"
+            class="absolute top-4 left-4 w-80 p-4 rounded-xl border border-gray-700 shadow-2xl backdrop-blur-md bg-opacity-90 bg-gray-900">
+
+            <div class="flex justify-between items-center mb-4">
+                <h1 class="text-2xl font-bold text-blue-500 tracking-wider">PROJECT ATC</h1>
+                <span class="animate-pulse h-3 w-3 rounded-full bg-green-500"></span>
+            </div>
+
+            <div class="mb-4">
+                <label class="text-xs text-gray-400 font-mono">AKTİF HAVA SAHASI</label>
+                <select id="airport-select"
+                    class="w-full bg-gray-800 text-white border border-gray-600 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 mt-1">
+                    <option value="LTFM" data-lat="41.2769" data-lon="28.7297" selected>📍 İstanbul (IST/LTFM)</option>
+                    <option value="LTFJ" data-lat="40.8983" data-lon="29.3092">📍 Sabiha Gökçen (SAW/LTFJ)</option>
+                    <option value="LTAC" data-lat="40.1281" data-lon="32.9951">📍 Ankara Esenboğa (ESB/LTAC)</option>
+                    <option value="LTAI" data-lat="36.8987" data-lon="30.8005">📍 Antalya (AYT/LTAI)</option>
+                    <option value="LTBJ" data-lat="38.2924" data-lon="27.1570">📍 İzmir Adnan Menderes (ADB/LTBJ)
+                    </option>
+                </select>
+
+                <form action="{% url 'logout' %}" method="post" class="mt-2">
+                    {% csrf_token %}
+                    <button type="submit"
+                        class="w-full text-red-400 hover:text-red-300 text-xs border border-red-900 bg-red-900/20 py-1 rounded transition">
+                        SİSTEMDEN ÇIKIŞ
+                    </button>
+                </form>
+            </div>
+
+            <div class="flex items-center space-x-2 mb-4">
+                <span class="text-xs text-green-400 font-mono">📡 RADAR: ONLINE</span>
+                <span class="text-xs text-gray-500">|</span>
+                <span class="text-xs text-blue-400 font-mono">AI: BEKLEMEDE</span>
+            </div>
+
+            <div id="info-box" class="bg-gray-800 p-3 rounded-lg text-sm hidden border border-gray-700">
+                <h3 id="ac-callsign"
+                    class="text-xl font-mono font-bold text-yellow-400 border-b border-gray-600 pb-1 mb-2">THY123</h3>
+                <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                    <div class="text-gray-400">Hız:</div>
+                    <div id="ac-speed" class="text-right text-white">0 kts</div>
+                    <div class="text-gray-400">İrtifa:</div>
+                    <div id="ac-alt" class="text-right text-white">0 ft</div>
+                    <div class="text-gray-400">Konum:</div>
+                    <div id="ac-loc" class="text-right text-white">0, 0</div>
+                </div>
+
+                <button onclick="requestAI()"
+                    class="mt-3 w-full bg-blue-600 hover:bg-blue-500 text-white py-2 rounded text-xs transition font-bold tracking-wide border border-blue-400 shadow-[0_0_10px_rgba(59,130,246,0.5)]">
+                    YAPAY ZEKA ANALİZİ BAŞLAT
+                </button>
+
+                <div class="mt-4">
+                    <label class="text-xs text-gray-400 font-mono">TELSİZ KAYITLARI (COMMS)</label>
+                    <div id="comms-log"
+                        class="h-48 overflow-y-auto bg-black border border-green-900 p-2 rounded text-xs font-mono text-green-400 shadow-inner">
+                        <div class="opacity-50 text-gray-500">System ready. Waiting for datalink...</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="default-msg" class="text-gray-500 text-xs mt-2 text-center italic">
+                Veri almak için haritadan bir uçağa tıklayın...
+            </div>
+        </div>
+
+        <div id="map"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // --- 1. HARİTA AYARLARI ---
+        var map = L.map('map').setView([41.2769, 28.7297], 9);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; CartoDB', subdomains: 'abcd', maxZoom: 19
+        }).addTo(map);
+
+        // Radar Çemberini (Kule Menzili) Oluştur (Global Değişken)
+        var towerCircle = L.circle([41.2769, 28.7297], {
+            color: 'cyan',
+            radius: 5000, // 5km yarıçap
+            fillOpacity: 0.1,
+            weight: 1
+        }).addTo(map);
+
+        var markers = {};
+        var selectedAircraft = null;
+        var currentAudio = null;
+
+        // --- 2. WEBSOCKET BAĞLANTISI ---
+        const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+        const socket = new WebSocket(protocol + window.location.host + '/ws/radar/');
+
+        socket.onopen = function () {
+            console.log("Radar Bağlantısı Kuruldu! 📡");
+            addLog("SİSTEM", "Radar aktif. Tarama başlatıldı.", "text-green-500");
+        };
+
+        socket.onmessage = function (e) {
+            const parsedData = JSON.parse(e.data);
+
+            // A) AI CEVABI GELDİYSE
+            if (parsedData.type === 'ai_response') {
+                const aiData = parsedData.payload;
+                addLog("AI KULE", aiData.text, "text-yellow-400");
+                if (aiData.audio) playRealAudio(aiData.audio);
+
+                const btn = document.querySelector("button[onclick='requestAI()']");
+                if (btn) { btn.innerText = "YAPAY ZEKA ANALİZİ BAŞLAT"; btn.disabled = false; }
+                return;
+            }
+
+            // B) RADAR VERİSİ GELDİYSE
+            if (!Array.isArray(parsedData)) return;
+            const incomingData = parsedData;
+
+            // 1. Yeni gelen uçakların ICAO kodlarını bir listeye al (Kontrol için)
+            const activeIcaos = new Set(incomingData.map(u => u.icao));
+
+            // 2. ÖNCE SİLME İŞLEMİ (Çöp Toplama)
+            for (let icao in markers) {
+                if (!activeIcaos.has(icao)) {
+                    map.removeLayer(markers[icao]);
+                    delete markers[icao];
+
+                    if (selectedAircraft && selectedAircraft.icao === icao) {
+                        selectedAircraft = null;
+                        document.getElementById('info-box').classList.add('hidden');
+                        document.getElementById('default-msg').classList.remove('hidden');
+                        addLog("SİSTEM", `${icao} radar menzilinden çıktı.`, "text-red-400");
+                    }
+                }
+            }
+
+            // 3. GÜNCELLEME ve EKLEME İŞLEMİ
+            incomingData.forEach(ucak => {
+                if (markers[ucak.icao]) {
+                    // MEVCUT UÇAK: Güncelle
+                    var m = markers[ucak.icao];
+                    m.setLatLng([ucak.lat, ucak.lon]);
+
+                    var iconElement = m.getElement();
+                    if (iconElement) {
+                        var svg = iconElement.querySelector('.plane-svg');
+                        if (svg) svg.style.transform = `rotate(${ucak.heading}deg)`;
+                    }
+
+                    m.options.flightData = ucak;
+
+                    if (m.isPopupOpen()) m.setPopupContent(getPopupContent(ucak));
+                    if (selectedAircraft && selectedAircraft.icao === ucak.icao) updateSidebar(ucak);
+
+                } else {
+                    // YENİ UÇAK: Ekle
+                    var planeIcon = L.divIcon({
+                        className: 'plane-icon-container',
+                        html: getPlaneSVG(ucak.heading),
+                        iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -10]
+                    });
+
+                    var newMarker = L.marker([ucak.lat, ucak.lon], { icon: planeIcon }).addTo(map);
+                    newMarker.bindPopup(getPopupContent(ucak));
+                    newMarker.options.flightData = ucak;
+
+                    newMarker.on('click', function () {
+                        if (selectedAircraft && markers[selectedAircraft.icao]) {
+                            L.DomUtil.removeClass(markers[selectedAircraft.icao].getElement(), 'plane-selected');
+                        }
+                        L.DomUtil.addClass(this.getElement(), 'plane-selected');
+                        updateSidebar(this.options.flightData);
+                    });
+
+                    markers[ucak.icao] = newMarker;
+                }
+            });
+        };
+
+        socket.onclose = function () {
+            addLog("UYARI", "Radar bağlantısı kesildi!", "text-red-500");
+        };
+
+        // --- 3. YARDIMCI FONKSİYONLAR ---
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        function getPlaneSVG(heading) {
+            return `<div class="plane-svg" style="transform: rotate(${heading}deg); width: 100%; height: 100%;">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg></div>`;
+        }
+
+        function getPopupContent(ucak) {
+            return `<div class="text-center"><b class="text-yellow-400">${ucak.callsign}</b><br>Hız: ${ucak.speed} kts<br>İrtifa: ${ucak.altitude} ft</div>`;
+        }
+
+        function updateSidebar(data) {
+            selectedAircraft = data;
+            document.getElementById('info-box').classList.remove('hidden');
+            document.getElementById('default-msg').classList.add('hidden');
+            document.getElementById('ac-callsign').innerText = data.callsign;
+            document.getElementById('ac-speed').innerText = data.speed + " kts";
+            document.getElementById('ac-alt').innerText = data.altitude + " ft";
+            document.getElementById('ac-loc').innerText = data.lat.toFixed(4) + ", " + data.lon.toFixed(4);
+        }
+
+        function addLog(sender, message, colorClass) {
+            const logBox = document.getElementById('comms-log');
+            const time = new Date().toLocaleTimeString('tr-TR', { hour12: false });
+
+            const line = document.createElement('div');
+            line.className = 'mb-2 border-b border-gray-900 pb-1';
+
+            const timeSpan = document.createElement('span');
+            timeSpan.className = 'text-gray-600 text-[10px]';
+            timeSpan.textContent = `[${time}] `;
+            line.appendChild(timeSpan);
+
+            const senderSpan = document.createElement('span');
+            senderSpan.className = `${colorClass} font-bold`;
+            senderSpan.textContent = `${sender}: `;
+            line.appendChild(senderSpan);
+
+            const msgSpan = document.createElement('span');
+            msgSpan.className = 'text-gray-300';
+            msgSpan.textContent = message;
+            line.appendChild(msgSpan);
+
+            logBox.appendChild(line);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function playRealAudio(base64Audio) {
+            if (!base64Audio) return;
+            if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; }
+            const audio = new Audio("data:audio/mp3;base64," + base64Audio);
+            currentAudio = audio;
+            audio.play().catch(e => console.error("Ses çalma hatası:", e));
+            audio.onended = function () { currentAudio = null; };
+        }
+
+        // --- 4. AI İSTEĞİ (GÜNCELLENMİŞ VERSİYON) ---
+        function requestAI() {
+            if (!selectedAircraft) return;
+
+            const btn = document.querySelector("button[onclick='requestAI()']");
+            btn.innerText = "İstek Sırada...";
+            btn.disabled = true;
+            addLog("SİSTEM", `${selectedAircraft.callsign} güvenlik kontrolü ve analiz...`, "text-blue-400");
+
+            const csrftoken = getCookie('csrftoken');
+
+            // --- YENİ EKLENEN KISIM: Havalimanı Kodunu Al ---
+            const airportSelect = document.getElementById('airport-select');
+            const selectedAirportCode = airportSelect.value; // Örn: LTFM, LTAI
+
+            // Backend'e gidecek veriyi birleştir
+            const payload = {
+                ...selectedAircraft,        // Mevcut uçak verileri
+                airport: selectedAirportCode // Seçili havalimanı kodu
+            };
+
+            fetch('/api/analyze/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken
+                },
+                body: JSON.stringify(payload) // <-- Güncellenmiş veriyi gönder
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'queued') {
+                        console.log("Sunucu onayı:", data.message);
+                    } else if (!data.success) {
+                        addLog("HATA", data.error, "text-red-500");
+                        btn.innerText = "YAPAY ZEKA ANALİZİ BAŞLAT";
+                        btn.disabled = false;
+                    }
+                })
+                .catch(error => {
+                    console.error(error);
+                    addLog("HATA", "Sunucuya erişilemedi (403?).", "text-red-500");
+                    btn.innerText = "YAPAY ZEKA ANALİZİ BAŞLAT";
+                    btn.disabled = false;
+                });
+        }
+
+        // --- HAVALİMANI SEÇİM DİNLEYİCİSİ (GÜNCELLENMİŞ) ---
+        document.getElementById('airport-select').addEventListener('change', function (e) {
+            var opt = e.target.options[e.target.selectedIndex];
+            var lat = opt.getAttribute('data-lat');
+            var lon = opt.getAttribute('data-lon');
+
+            // 1. Haritayı o konuma uçur
+            map.flyTo([lat, lon], 12, { animate: true });
+
+            // 2. Mavi Radar Çemberini de o konuma taşı (YENİ)
+            towerCircle.setLatLng([lat, lon]);
+
+            // Log ekle
+            addLog("SİSTEM", `Havalimanı değiştirildi: ${opt.text}`, "text-gray-400");
+        });
+    </script>
+</body>
+
+</html>

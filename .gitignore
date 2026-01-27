@@ -1,0 +1,59 @@
+# Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+
+# Environment / secrets
+.env
+.venv/
+env/
+venv/
+
+# Django / SQLite
+db.sqlite3
+*.sqlite3
+
+# Celery / Redis runtime artifacts
+celerybeat-schedule*
+dump.rdb
+
+# IDE / tooling
+.vscode/
+.idea/
+
+# OS junk
+Thumbs.db
+.DS_Store
+
+# Local binaries and logs
+bin/
+*.log
+
+# Windows specific
+thumbs.db
+ehthumbs.db
+desktop.ini
+
+# Python
+*.py[cod]
+*$py.class
+*.manifest
+*.spec
+
+# Django local settings
+**/local_settings.py
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# PyCharm
+.idea/
+
+# Custom
+*.rdb
+celerybeat*
+dump.rdb
