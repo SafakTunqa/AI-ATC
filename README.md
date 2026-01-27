@@ -48,10 +48,11 @@ pip install -r requirements.txt
 #### 4. Çevresel Değişkenleri Ayarlayın (.env)
 Ana dizinde bir `.env` dosyası oluşturun ve aşağıdaki ayarları ekleyin:
 ```ini
-SECRET_KEY=gizli-anahtariniz-buraya(OPENAI key olmalı)
+SECRET_KEY=gizli-anahtariniz-buraya(Django)
 DEBUG=True
 ALLOWED_HOSTS=127.0.0.1,localhost
 REDIS_URL=redis://127.0.0.1:6379
+OPENAI_API_KEY=OPENAIKEY sk-********
 OPENSKY_USERNAME=kullanici_adi
 OPENSKY_PASSWORD=sifre
 ```
@@ -131,10 +132,11 @@ pip install -r requirements.txt
 #### 4. Configure Environment Variables (.env)
 Create a `.env` file in the root directory and add the following settings:
 ```ini
-SECRET_KEY=your-secret-key-here(MUST You use OPENAI key)
+SECRET_KEY=your-secret-key-here(Django)
 DEBUG=True
 ALLOWED_HOSTS=127.0.0.1,localhost
 REDIS_URL=redis://127.0.0.1:6379
+OPENAI_API_KEY=OPENAIKEY sk-********
 OPENSKY_USERNAME=username
 OPENSKY_PASSWORD=password
 ```
