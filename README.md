@@ -1,7 +1,5 @@
 # AI-ATC: Artificial Intelligence Air Traffic Control System
 
-![Project Banner](https://via.placeholder.com/1000x300?text=AI-ATC+System)
-
 [Türkçe](#türkçe) | [English](#english)
 
 ---
