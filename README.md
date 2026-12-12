@@ -1,181 +1,146 @@
-# AI-ATC: Artificial Intelligence Air Traffic Control System
+# AI-ATC
 
-[Türkçe](#türkçe) | [English](#english)
+<details>
+<summary><strong>Türkçe oku</strong></summary>
 
----
+AI-ATC, OpenSky Network’ten aldığı uçuş verilerini canlı bir haritada gösterir. Bir uçak seçtiğinizde çevredeki trafiği de hesaba katarak Türkçe bir telsiz yanıtı üretir ve seslendirir. Bu yanıtlar yalnızca simülasyon amaçlıdır.
 
-<a name="türkçe"></a>
-## 🇹🇷 Türkçe: Yapay Zeka Tabanlı Hava Trafik Kontrol Sistemi
+## Nasıl çalışır?
 
-**AI-ATC**, İstanbul Havalimanı çevresindeki hava trafiğini gerçek zamanlı olarak izleyen, analiz eden ve yöneten gelişmiş bir web tabanlı sistemdir. Django, Celery, Redis ve WebSockets teknolojilerini kullanarak anlık veri akışı ve yapay zeka destekli analizler sunar.
+1. **Canlı harita.** Celery Beat, uçuş verilerini güncelleyen görevi düzenli olarak tetikler. Görev, konumları Redis’te saklar. Django Channels, güncellemeleri WebSocket üzerinden Leaflet haritasına iletir.
+2. **Yakındaki trafik.** Bir telsiz yanıtı istendiğinde Celery görevi, [seçilen uçağa 15 deniz milinden daha yakın uçakları bulur](https://github.com/SafakTunqa/AI-ATC/blob/main/core/tasks.py#L156-L186).
+3. **Sesli yanıt.** GPT-5 nano, uçuş bilgilerini ve yakındaki trafiği kullanarak kısa bir Türkçe yanıt yazar. Uygulama [bu yanıtı TTS-1 ile seslendirir](https://github.com/SafakTunqa/AI-ATC/blob/main/core/services/ai_engine.py#L97-L151) ve metinle birlikte tarayıcıya gönderir.
 
-### 🚀 Özellikler
+## Windows’ta yerel kurulum
 
-*   **Gerçek Zamanlı İzleme**: OpenSky Network API veya simülasyon verileri ile uçakları harita üzerinde (Leaflet.js) canlı takip edin.
-*   **Yapay Zeka Analizi**: Uçakların hareketlerini analiz ederek (iniş, kalkış, bekleme) durumlarını tahmin eder ve anormallikleri tespit eder.
-*   **Yüksek Performans**: Redis ve Django Channels ile düşük gecikmeli veri iletimi.
-*   **Arka Plan İşlemleri**: Celery ile periyodik veri çekme ve ağır analiz işlemleri.
-*   **Güvenli Mimari**: Çevresel değişkenler (.env) ile hassas veri yönetimi.
+PowerShell, Git, Python 3.10 veya üzeri ve Redis gerekir. Canlı uçuşlar için OpenSky Network OAuth istemci bilgilerinizi, telsiz simülasyonu için OpenAI API anahtarınızı hazırlayın. OpenAI API kullanımı ücretli olabilir.
 
-### 🛠️ Kurulum
+### 1. Projeyi klonlayın ve bağımlılıkları yükleyin
 
-Projeyi yerel makinenizde çalıştırmak için aşağıdaki adımları izleyin.
-
-#### Gereksinimler
-*   Python 3.10+
-*   Redis Server (Proje içinde `bin/redis/` altında veya sistem geneli)
-
-#### 1. Projeyi Klonlayın
-```bash
-git clone https://github.com/KULLANICI_ADI/AI-ATC.git
-cd AI-ATC
-```
-
-#### 2. Sanal Ortamı Oluşturun ve Aktif Edin
 ```powershell
-# Windows
+git clone https://github.com/SafakTunqa/AI-ATC.git
+Set-Location AI-ATC
 python -m venv .venv
-.\.venv\Scripts\activate
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-#### 3. Bağımlılıkları Yükleyin
-```bash
-pip install -r requirements.txt
+### 2. Ortam değişkenlerini ayarlayın
+
+Django için yerel bir gizli anahtar üretin.
+
+```powershell
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-#### 4. Çevresel Değişkenleri Ayarlayın (.env)
-Ana dizinde bir `.env` dosyası oluşturun ve aşağıdaki ayarları ekleyin:
-```ini
-SECRET_KEY=gizli-anahtariniz-buraya(Django)
+`manage.py` ile aynı klasörde `.env` dosyası oluşturun. Komutun çıktısını `SECRET_KEY` alanına, OpenSky ve OpenAI bilgilerinizi diğer üç boş alana yazın. Bu dosyayı Git’e eklemeyin.
+
+```dotenv
+SECRET_KEY=
 DEBUG=True
 ALLOWED_HOSTS=127.0.0.1,localhost
-REDIS_URL=redis://127.0.0.1:6379
-OPENAI_API_KEY=OPENAIKEY sk-********
-OPENSKY_USERNAME=kullanici_adi
-OPENSKY_PASSWORD=sifre
+REDIS_URL=redis://127.0.0.1:6379/0
+OPENSKY_CLIENT_ID=
+OPENSKY_CLIENT_SECRET=
+OPENAI_API_KEY=
 ```
 
-#### 5. Veritabanı ve Yönetici Hesabı Oluşturma
-Veritabanı tablolarını oluşturun ve sisteme giriş yapmak için bir kullanıcı tanımlayın:
+### 3. Redis’i başlatın
+
+Redis zaten `127.0.0.1:6379` adresinde çalışıyorsa bu adımı geçin. Başlatma betiği, `bin/redis/redis-server.exe` dosyasını bulursa Redis’i kendisi başlatır. Bu dosya depoya dahil değildir. Docker kullanıyorsanız Redis’i ayrı bir kapsayıcıda başlatabilirsiniz.
+
 ```powershell
-python manage.py migrate
-python manage.py createsuperuser
+docker run --rm -d --name ai-atc-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 ```
 
-#### 6. Sistemi Başlatın
-Kolay yönetim için **PowerShell** betiğini kullanabilirsiniz:
+Kapsayıcıyı durdurmak için `docker stop ai-atc-redis` komutunu çalıştırın.
+
+### 4. Veritabanını hazırlayın ve uygulamayı açın
+
 ```powershell
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py createsuperuser
 .\start.ps1
 ```
-Menüden **8** numaralı seçeneği ("TAM SİSTEMİ BAŞLAT") seçerek Redis, Celery ve Django sunucusunu tek seferde çalıştırabilirsiniz.
 
-### 📂 Proje Yapısı ve Önemli Notlar
+Menüden **8 · TAM SİSTEMİ BAŞLAT** seçeneğini seçin. Betik Celery worker, Celery Beat ve Django geliştirme sunucusunu başlatır. [http://127.0.0.1:8000/](http://127.0.0.1:8000/) adresinde oluşturduğunuz hesapla oturum açın.
 
-> [!NOTE]
-> **Windows Kullanıcıları İçin Önemli Not (bin/ klasörü):**
-> Proje geliştirme ortamında kullanılan `bin/` klasörü (içinde Redis sunucusu bulunur) ve `celerybeat-schedule` gibi dosyalar gereksiz boyut artışını önlemek ve mecra bağımlılığını azaltmak için **Git deposuna dahil edilmemiştir (.gitignore).**
->
-> `start.ps1` betiğinin sorunsuz çalışması için:
-> *   Redis'i [Windows için Redis](https://github.com/microsoftarchive/redis/releases) adresinden indirip proje ana dizininde `bin/redis/` klasörüne ayıklayın.
-> *   Veya Redis'i sisteminize kurun ve `settings.py` içindeki Redis ayarlarını buna göre düzenleyin.
+Harita açıldığı hâlde uçaklar görünmüyorsa Celery worker ve Beat pencerelerini kontrol edin. `Error: No Token` mesajı OpenSky erişim belirtecinin alınamadığını gösterir. Harita çalışıyor ancak telsiz yanıtı gelmiyorsa `OPENAI_API_KEY` değerini ve API erişiminizi kontrol edin.
 
-*   `ATC/`: Django proje ayarları (settings, urls).
-*   `core/`: Ana uygulama mantığı (modeller, görünümler, websocket consumer'ları).
-*   `templates/`: HTML arayüz dosyaları.
-*   `static/`: CSS, JavaScript ve görsel dosyalar.
-*   `bin/`: **(GİT'TE YOK)** Yerel Redis sunucusu gibi yardımcı araçlar.
-*   `celerybeat-schedule`: **(GİT'TE YOK)** Celery zamanlayıcı veritabanı (otomatik oluşur).
+## Katkı ve lisans
+
+Katkılarınızı pull request ile gönderebilirsiniz. Büyük değişiklikleri önce bir issue açarak tartışalım.
+
+[MIT](https://choosealicense.com/licenses/mit/)
 
 ---
 
-<a name="english"></a>
-## 🇬🇧 English: AI-Powered Air Traffic Control System
+</details>
 
-**AI-ATC** is an advanced web-based system that monitors, analyzes, and manages air traffic around Istanbul Airport in real-time. It leverages Django, Celery, Redis, and WebSockets to provide instantaneous data streaming and AI-powered analysis.
+AI-ATC plots live aircraft positions from the OpenSky Network on an interactive map. Select a flight to hear a simulated radio reply in Turkish based on the aircraft’s telemetry and nearby traffic. The replies are for simulation only.
 
-### 🚀 Features
+## How it works
 
-*   **Real-Time Monitoring**: Live tracking of aircraft on a map (Leaflet.js) using OpenSky Network API or simulation data.
-*   **AI Analysis**: Predicts aircraft status (landing, takeoff, holding) and detects anomalies by analyzing movement patterns.
-*   **High Performance**: Low-latency data transmission using Redis and Django Channels.
-*   **Background Processing**: Periodic data fetching and heavy analysis tasks handled by Celery.
-*   **Secure Architecture**: Sensitive data management via environment variables (.env).
+1. **Live map.** Celery Beat schedules a task that fetches aircraft positions and caches them in Redis. Django Channels streams updates to the Leaflet map over WebSockets.
+2. **Nearby traffic.** When you request a radio reply, a Celery task [finds aircraft less than 15 nautical miles from the selected flight](https://github.com/SafakTunqa/AI-ATC/blob/main/core/tasks.py#L156-L186).
+3. **Spoken reply.** GPT-5 nano uses the flight data and surrounding traffic to write a short reply in Turkish. The app [synthesizes speech with TTS-1](https://github.com/SafakTunqa/AI-ATC/blob/main/core/services/ai_engine.py#L97-L151) and sends the text and audio to the browser.
 
-### 🛠️ Installation
+## Local setup on Windows
 
-Follow these steps to run the project on your local machine.
+Use PowerShell with Git, Python 3.10 or later, and Redis. Live tracking requires OpenSky Network OAuth client credentials. Radio simulation requires an OpenAI API key and may incur API charges.
 
-#### Prerequisites
-*   Python 3.10+
-*   Redis Server (Located in `bin/redis/` or system-wide)
+### 1. Clone the repository and install dependencies
 
-#### 1. Clone the Project
-```bash
-git clone https://github.com/YOUR_USERNAME/AI-ATC.git
-cd AI-ATC
-```
-
-#### 2. Create and Activate Virtual Environment
 ```powershell
-# Windows
+git clone https://github.com/SafakTunqa/AI-ATC.git
+Set-Location AI-ATC
 python -m venv .venv
-.\.venv\Scripts\activate
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-#### 3. Install Dependencies
-```bash
-pip install -r requirements.txt
+### 2. Configure the environment
+
+Generate a local secret key for Django.
+
+```powershell
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-#### 4. Configure Environment Variables (.env)
-Create a `.env` file in the root directory and add the following settings:
-```ini
-SECRET_KEY=your-secret-key-here(Django)
+Create a `.env` file next to `manage.py`. Paste the generated value into `SECRET_KEY` and fill the other three empty fields with your OpenSky and OpenAI credentials. Keep this file out of Git.
+
+```dotenv
+SECRET_KEY=
 DEBUG=True
 ALLOWED_HOSTS=127.0.0.1,localhost
-REDIS_URL=redis://127.0.0.1:6379
-OPENAI_API_KEY=OPENAIKEY sk-********
-OPENSKY_USERNAME=username
-OPENSKY_PASSWORD=password
+REDIS_URL=redis://127.0.0.1:6379/0
+OPENSKY_CLIENT_ID=
+OPENSKY_CLIENT_SECRET=
+OPENAI_API_KEY=
 ```
 
-#### 5. Setup Database & Create Admin User
-Run database migrations and create a user account to log in:
+### 3. Start Redis
+
+Skip this step if Redis is already running on `127.0.0.1:6379`. The launcher can start Redis if it finds `bin/redis/redis-server.exe`. The repository excludes this binary. If you use Docker, you can run Redis in a local container instead.
+
 ```powershell
-python manage.py migrate
-python manage.py createsuperuser
+docker run --rm -d --name ai-atc-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 ```
 
-#### 6. Start the System
-You can use the **PowerShell** script for easy management:
+To stop the container, run `docker stop ai-atc-redis`.
+
+### 4. Set up the database and launch the app
+
 ```powershell
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py createsuperuser
 .\start.ps1
 ```
-Select option **8** ("START FULL SYSTEM") from the menu to run Redis, Celery, and the Django server all at once.
 
----
+Choose **8 · TAM SİSTEMİ BAŞLAT** in the launcher. It starts a Celery worker, Celery Beat, and the Django development server. Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) and sign in with the account you just created.
 
-### 📂 Project Structure & Important Notes
+If the map loads without aircraft, check the Celery worker and Beat windows. `Error: No Token` means the worker could not obtain an OpenSky access token. If tracking works but you get no radio reply, check `OPENAI_API_KEY` and your API access.
 
-> [!NOTE]
-> **Important Note for Windows Users (bin/ folder):**
-> The `bin/` folder (containing the Redis server) and files like `celerybeat-schedule` are **excluded from the Git repository (.gitignore)** to prevent unnecessary bloat and enforce environment independence.
->
-> For the `start.ps1` script to work seamlessly:
-> *   Download [Redis for Windows](https://github.com/microsoftarchive/redis/releases) and extract it to `bin/redis/` in the project root.
-> *   OR install Redis globally on your system and adjust `settings.py` accordingly.
+## Contributing and license
 
-*   `ATC/`: Main Django project configuration (settings, urls).
-*   `core/`: Main application logic (models, views, websocket consumers).
-*   `templates/`: HTML templates.
-*   `static/`: CSS, JavaScript, and image files.
-*   `bin/`: **(EXCLUDED)** Helper binaries (e.g., local Redis server).
-*   `celerybeat-schedule`: **(EXCLUDED)** Celery scheduler database (auto-generated).
-
-### 🤝 Contributing
-
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
-
-### 📄 License
+Pull requests are welcome. For major changes, please open an issue first to discuss your proposal.
 
 [MIT](https://choosealicense.com/licenses/mit/)
